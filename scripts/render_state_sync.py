@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import signal
 import sqlite3
@@ -144,12 +145,23 @@ def ensure_repo() -> bool:
 
 
 def secret_placeholders() -> list[tuple[str, str]]:
-    """(value, VAR) pairs for env secrets with length >= 8, longest first."""
+    """(value, VAR) pairs for env secrets with length >= 8, longest first.
+
+    A variable counts as a secret when its name looks credential-bearing
+    (``_KEY``/``_TOKEN``/``_SECRET``/``_PASSWORD``/``_URI``/``CONNECTION``)
+    or when its value is a URI with embedded credentials
+    (``scheme://user:password@host``), whatever its name — e.g. a MongoDB
+    ``MDB_MCP_CONNECTION_STRING`` pasted literally into the MCP config.
+    """
+    credentialed_uri = re.compile(r"://[^/\s:@]+:[^/\s@]+@")
     pairs: list[tuple[str, str]] = []
     for name, value in os.environ.items():
-        if len(value) >= 8 and any(
-            marker in name for marker in ("_KEY", "_TOKEN", "_SECRET", "_PASSWORD")
-        ):
+        if len(value) < 8:
+            continue
+        if any(
+            marker in name
+            for marker in ("_KEY", "_TOKEN", "_SECRET", "_PASSWORD", "_URI", "CONNECTION")
+        ) or credentialed_uri.search(value):
             pairs.append((value, name))
     return sorted(pairs, key=lambda pair: len(pair[0]), reverse=True)
 

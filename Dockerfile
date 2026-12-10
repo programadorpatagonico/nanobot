@@ -16,6 +16,21 @@ RUN apt-get update && \
     apt-get install -y --no-install-recommends ca-certificates curl git bubblewrap openssh-client libmagic1 && \
     rm -rf /var/lib/apt/lists/*
 
+# Node.js runtime for stdio MCP servers launched via npx (e.g. the MongoDB
+# MCP server). The webui-builder stage's Node is not carried into this image.
+RUN arch="$(uname -m)" && \
+    case "$arch" in \
+        x86_64) node_arch=x64 ;; \
+        aarch64|arm64) node_arch=arm64 ;; \
+        *) echo "unsupported arch: $arch" >&2; exit 1 ;; \
+    esac && \
+    curl -fsSL "https://nodejs.org/dist/v22.14.0/node-v22.14.0-linux-${node_arch}.tar.gz" -o /tmp/node.tar.gz && \
+    mkdir -p /opt/node && tar -xzf /tmp/node.tar.gz -C /opt/node --strip-components=1 && \
+    ln -s /opt/node/bin/node /usr/local/bin/node && \
+    ln -s /opt/node/bin/npm /usr/local/bin/npm && \
+    ln -s /opt/node/bin/npx /usr/local/bin/npx && \
+    rm /tmp/node.tar.gz && node --version && npx --version
+
 WORKDIR /app
 
 # Keep the runtime environment writable by the non-root nanobot user. Enabled

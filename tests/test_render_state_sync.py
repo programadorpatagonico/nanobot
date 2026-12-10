@@ -52,6 +52,29 @@ def test_sanitize_replaces_env_secret_values_with_placeholders():
     assert sanitized["mixed"] == "prefix-${ANTHROPIC_API_KEY}suffix"
 
 
+def test_sanitize_scrubs_credentialed_uris_by_value_even_with_plain_names(monkeypatch):
+    monkeypatch.setenv(
+        "MDB_MCP_CONNECTION_STRING",
+        "mongodb+srv://dbuser:s3cr3tpass@cluster0.example.net/mydb",
+    )
+    config = {
+        "tools": {
+            "mcpServers": {
+                "mongodb": {
+                    "env": {
+                        "MDB_MCP_CONNECTION_STRING": (
+                            "mongodb+srv://dbuser:s3cr3tpass@cluster0.example.net/mydb"
+                        )
+                    }
+                }
+            }
+        }
+    }
+    sanitized = sync.sanitize_value(config, sync.secret_placeholders())
+    env_value = sanitized["tools"]["mcpServers"]["mongodb"]["env"]["MDB_MCP_CONNECTION_STRING"]
+    assert env_value == "${MDB_MCP_CONNECTION_STRING}"
+
+
 def test_push_restore_roundtrip_through_bare_remote(state_env):
     tmp_path, data = state_env
     remote = tmp_path / "remote.git"
