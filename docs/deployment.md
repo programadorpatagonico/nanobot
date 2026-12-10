@@ -37,6 +37,37 @@ Deploy the gateway and bundled WebUI together on Render with a persistent disk s
 
 Automatic deploys are disabled by default so upstream changes do not unexpectedly restart your bot. To update later, open the Render Dashboard and click **Manual Deploy → Deploy latest commit**.
 
+### Render free tier with GitHub state sync (experimental)
+
+> [!WARNING]
+> This variant runs on Render's **free** plan without a persistent disk. Because the free filesystem is ephemeral, `~/.nanobot` (config, sessions, memory, cron, workspace) is kept in a **private GitHub repo** instead: `scripts/render_state_sync.py` restores it on every boot and pushes it back every `NANOBOT_STATE_SYNC_INTERVAL` seconds (default 180) plus once on shutdown. It is a workaround, not a substitute for always-on hosting — read the limitations below before relying on it.
+
+Setup (from your fork — Render deploys the repo you point it at, so the modified `render.yaml` must live in your fork, not HKUDS):
+
+1. Fork this repo to your GitHub account and include the free-tier `render.yaml` (`plan: free`, no `disk:` block).
+2. Create a **private, empty** repo for state, e.g. `nanobot-state-render`. Do not seed it with files; the first boot creates the template config and the first sync commits it.
+3. Create a [fine-grained personal access token](https://github.com/settings/personal-access-tokens/new) scoped to **only that state repo**, with **Contents: Read and write** (nothing else). It is used by the container to clone/fetch/push.
+4. In Render, create the web service from your fork's blueprint and set:
+   - `ANTHROPIC_API_KEY`, `NANOBOT_WEB_TOKEN` (as in the paid setup above)
+   - `NANOBOT_STATE_REPO_URL` — e.g. `https://github.com/<you>/nanobot-state-render.git` (without the token in the URL)
+   - `NANOBOT_STATE_TOKEN` — the fine-grained PAT from step 3
+   - Optionally `NANOBOT_STATE_BRANCH` (default `main`) and `NANOBOT_STATE_SYNC_INTERVAL` (default `180`)
+5. Wait for **Live**, open the `onrender.com` URL, and sign in with `NANOBOT_WEB_TOKEN`. Check the logs for `[state-sync] restored state…` / `state pushed`.
+
+How state is protected:
+
+- Before every commit, values of environment secrets (`*_API_KEY`, `*_TOKEN`, `*_SECRET`, `*_PASSWORD`) found in `config.json` are replaced with `${VAR}` placeholders; nanobot's config loader re-expands them from Render's env vars at boot. Other secrets you type into the WebUI that are **not** mirrored in an env var will land in the private repo verbatim — keep it private, and prefer env-backed config for credentials.
+- Excluded from sync: `.git`, `logs/`, `run/`, `updates/`, `__pycache__/`, and live sqlite `-wal`/`-shm` sidecars (`.sqlite3` files are copied through sqlite's backup API for consistency). Channel auth state (e.g. WhatsApp) inside the data dir *is* synced — that is the point for a private repo, but treat the repo as credential-bearing.
+- A restore or push failure logs a warning and never blocks the gateway from starting; a conflicting remote state skips that sync cycle instead of force-pushing.
+
+Limitations:
+
+- **Sleep:** free services spin down after inactivity. While asleep, cron jobs do not run and polling/WebSocket channels (Telegram, Discord, WhatsApp) do not respond until an HTTP request wakes the service.
+- **Loss window:** changes made after the last successful push are lost if the container is hard-killed before the next sync or shutdown push. Lower `NANOBOT_STATE_SYNC_INTERVAL` to shrink the window.
+- **Single instance only:** run exactly one instance against a state repo. Two writers produce rebase conflicts (skipped cycles) and can lose data.
+- **Git is the database:** media and other binary churn accumulate in repo history. Prune large files from the data dir if the repo grows unwieldy.
+- Upstream Render config (`render-config.json`) targets Anthropic by default; for another provider, either set its key env var and edit `render-config.json` in your fork, or configure the provider in the WebUI after first boot (remember the env-scrubbing caveat above).
+
 ## Docker Compose
 
 On a Linux host with Git and Docker Compose installed (no host Python required):

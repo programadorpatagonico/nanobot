@@ -27,9 +27,20 @@ fi
 
 # Render keeps environment references in its deployment template. Local
 # Compose generates and validates its initial config through Python instead.
+STATE_SYNC=/app/scripts/render_state_sync.py
 if [ "$RENDER" = "true" ]; then
     config="$dir/config.json"
     mkdir -p "$dir" || exit 1
+    # Free-tier Render has no persistent disk: restore ~/.nanobot from the
+    # private state repo in GitHub before considering a fresh template config.
+    # A restore failure must not block the gateway from starting.
+    if [ -n "$NANOBOT_STATE_REPO_URL" ]; then
+        if python "$STATE_SYNC" restore; then
+            echo "[entrypoint] state restored from GitHub state repo"
+        else
+            echo "[entrypoint] warning: state restore failed — starting fresh if no config exists" >&2
+        fi
+    fi
     if [ ! -f "$config" ]; then
         echo "[entrypoint] initializing $config from render-config.json"
         cp /app/render-config.json "$config" || exit 1
@@ -50,6 +61,35 @@ elif [ "$NANOBOT_DOCKER_BOOTSTRAP" = "1" ] && [ "$1" = "gateway" ]; then
         python -m nanobot.cli.docker_bootstrap "$config" || exit 1
         set -- "$@" --config "$config"
     fi
+fi
+
+# On Render with a state repo, supervise instead of exec: a background watcher
+# pushes state periodically, and the trap below pushes once more when Render
+# stops the container. Local/Docker runs keep the plain exec path unchanged.
+if [ "$RENDER" = "true" ] && [ -n "$NANOBOT_STATE_REPO_URL" ] && [ -f "$STATE_SYNC" ]; then
+    python "$STATE_SYNC" watch &
+    watcher_pid=$!
+    child_pid=""
+    cleanup() {
+        trap - TERM INT
+        echo "[entrypoint] shutdown signal — stopping gateway and pushing state"
+        [ -n "$child_pid" ] && kill "$child_pid" 2>/dev/null
+        [ -n "$child_pid" ] && wait "$child_pid" 2>/dev/null
+        kill "$watcher_pid" 2>/dev/null
+        wait "$watcher_pid" 2>/dev/null
+        python "$STATE_SYNC" push || true
+        exit 0
+    }
+    trap cleanup TERM INT
+    nanobot "$@" &
+    child_pid=$!
+    wait "$child_pid"
+    status=$?
+    trap - TERM INT
+    kill "$watcher_pid" 2>/dev/null
+    wait "$watcher_pid" 2>/dev/null
+    python "$STATE_SYNC" push || true
+    exit "$status"
 fi
 
 exec nanobot "$@"

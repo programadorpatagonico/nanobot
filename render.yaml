@@ -5,13 +5,19 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     # Render's Docker Command replaces the image startup command. The entrypoint
-    # prepares the mounted disk, drops privileges, initializes config.json from
-    # render-config.json if needed, and appends --config.
+    # prepares ~/.nanobot, drops privileges, restores state from the private
+    # GitHub state repo (no persistent disk on the free plan), initializes
+    # config.json from render-config.json if needed, and appends --config.
     dockerCommand: /usr/local/bin/entrypoint.sh gateway
     # Deploy-to-Render templates should not auto-deploy on every repo push
     # (Render's recommendation); trigger deploys manually or via the Dashboard.
     autoDeploy: false
-    plan: starter
+    # Free tier: no persistent disk. State (~/.nanobot) is synced to the
+    # private repo in NANOBOT_STATE_REPO_URL by scripts/render_state_sync.py.
+    # Trade-offs: the service sleeps after inactivity (cron/channels pause
+    # while asleep) and changes newer than the last sync are lost if the
+    # container is hard-killed. See docs/deployment.md.
+    plan: free
     healthCheckPath: /
     envVars:
       # Anthropic API key — powers the agent's LLM calls. Get one at
@@ -22,13 +28,16 @@ services:
       # random value (e.g. `openssl rand -hex 32`) and keep it private.
       - key: NANOBOT_WEB_TOKEN
         sync: false
+      # Private GitHub repo holding ~/.nanobot state, e.g.
+      # https://github.com/<you>/nanobot-state-render.git
+      - key: NANOBOT_STATE_REPO_URL
+        sync: false
+      # Fine-grained PAT scoped to that one repo only (Contents: read/write).
+      - key: NANOBOT_STATE_TOKEN
+        sync: false
+      - key: NANOBOT_STATE_BRANCH
+        value: main
+      - key: NANOBOT_STATE_SYNC_INTERVAL
+        value: 180
       - key: PORT
         value: 8765
-    # Persist sessions, memory, and the WebUI display transcripts across deploys.
-    # The config lives on this mount, alongside the session database, cron, media
-    # and logs. History persistence requires a disk, not a larger plan; Render
-    # does not offer persistent disks on its free tier.
-    disk:
-      name: nanobot-data
-      mountPath: /home/nanobot/.nanobot
-      sizeGB: 1

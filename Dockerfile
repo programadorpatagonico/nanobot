@@ -39,7 +39,7 @@ RUN python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')"
 COPY README.md LICENSE THIRD_PARTY_NOTICES.md hatch_build.py ./
 COPY docs/ docs/
 COPY nanobot/ nanobot/
-COPY scripts/install_channel_dependencies.py scripts/
+COPY scripts/install_channel_dependencies.py scripts/render_state_sync.py scripts/
 COPY --from=webui-builder /app/nanobot/web/dist/ nanobot/web/dist/
 RUN NANOBOT_SKIP_WEBUI_BUILD=1 uv pip install --python "$VIRTUAL_ENV/bin/python" --no-cache --no-deps .
 
