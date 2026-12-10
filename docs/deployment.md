@@ -40,7 +40,7 @@ Automatic deploys are disabled by default so upstream changes do not unexpectedl
 ### Render free tier with GitHub state sync (experimental)
 
 > [!WARNING]
-> This variant runs on Render's **free** plan without a persistent disk. Because the free filesystem is ephemeral, `~/.nanobot` (config, sessions, memory, cron, workspace) is kept in a **private GitHub repo** instead: `scripts/render_state_sync.py` restores it on every boot and pushes it back every `NANOBOT_STATE_SYNC_INTERVAL` seconds (default 180) plus once on shutdown. It is a workaround, not a substitute for always-on hosting — read the limitations below before relying on it.
+> This variant runs on Render's **free** plan without a persistent disk. Because the free filesystem is ephemeral, `~/.nanobot` (config, sessions, memory, cron, workspace) is kept in a **private GitHub repo** instead: `scripts/render_state_sync.py` restores it on every boot and pushes it back every `NANOBOT_STATE_SYNC_INTERVAL` seconds (default 180) plus once on shutdown. It is a workaround, not a substitute for always-on hosting — read the limitations below before relying on it. Full step-by-step guide (including the GitHub token pitfalls and the MongoDB MCP setup): [Render free tier with GitHub state sync](./render-free-deployment.md).
 
 Setup (from your fork — Render deploys the repo you point it at, so the modified `render.yaml` must live in your fork, not HKUDS):
 
