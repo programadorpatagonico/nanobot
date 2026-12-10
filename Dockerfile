@@ -31,6 +31,13 @@ RUN arch="$(uname -m)" && \
     ln -s /opt/node/bin/npx /usr/local/bin/npx && \
     rm /tmp/node.tar.gz && node --version && npx --version
 
+# Preinstall the MongoDB MCP server so stdio configs can invoke the binary
+# directly. `npx -y mongodb-mcp-server` ignores global installs and would
+# re-download the package on every boot of an ephemeral container.
+RUN npm install -g mongodb-mcp-server@latest && \
+    ln -s /opt/node/bin/mongodb-mcp-server /usr/local/bin/mongodb-mcp-server && \
+    test -x /usr/local/bin/mongodb-mcp-server
+
 WORKDIR /app
 
 # Keep the runtime environment writable by the non-root nanobot user. Enabled

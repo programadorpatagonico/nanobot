@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import AsyncExitStack
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
@@ -69,6 +70,16 @@ def _make_provider(
         registry,
     )
     return provider, registry
+
+
+def test_ensure_stdio_cwd_creates_missing_directory(tmp_path: Path) -> None:
+    # A stdio cwd inside the data dir may not survive a git-based restore on
+    # an ephemeral host; spawning with a missing cwd must not fail.
+    target = tmp_path / "mcp" / "mongodb"
+    assert not target.exists()
+    assert mcp_runtime._ensure_stdio_cwd(str(target)) == str(target)
+    assert target.is_dir()
+    assert mcp_runtime._ensure_stdio_cwd(str(target)) == str(target)
 
 
 @pytest.mark.asyncio

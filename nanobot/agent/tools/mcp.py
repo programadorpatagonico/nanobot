@@ -11,6 +11,7 @@ import urllib.parse
 from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterable, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from functools import partial
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeVar, cast
 
 import httpx
@@ -386,6 +387,18 @@ def _normalize_windows_stdio_command(
 
     comspec = (env or {}).get("COMSPEC") or os.environ.get("COMSPEC") or "cmd.exe"
     return comspec, ["/d", "/c", command, *normalized_args], env
+
+
+def _ensure_stdio_cwd(cwd: str) -> str:
+    """Create the stdio working directory if missing and return its path.
+
+    The configured cwd may live inside the nanobot data dir; on ephemeral
+    hosts restored from git, its (empty) directories do not survive the
+    round trip, and spawning with a missing cwd fails FileNotFoundError.
+    """
+    path = Path(cwd).expanduser()
+    path.mkdir(parents=True, exist_ok=True)
+    return str(path)
 
 
 def _extract_nullable_branch(options: Any) -> tuple[dict[str, Any], bool] | None:
@@ -1093,7 +1106,7 @@ async def connect_mcp_servers(
                     command=command,
                     args=args,
                     env=env,
-                    cwd=cfg.cwd or None,
+                    cwd=_ensure_stdio_cwd(cfg.cwd) if cfg.cwd else None,
                 )
                 read, write = await server_stack.enter_async_context(stdio_client(params))
             elif transport_type == "sse":
